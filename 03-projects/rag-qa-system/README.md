@@ -19,3 +19,13 @@ FastAPI · Milvus · BGE-M3 · BGE-Reranker-v2-m3 · DeepSeek · LangGraph · RA
 ## 记数口径
 
 指标只写真实测评结果。目标值（Recall@5 提升 15% 之类）在没跑出对照实验前不充当结论。
+
+## 同步
+
+本地目录 `D:\01-项目\rag-knowledge-qa`，GitHub 镜像在 `tykkkkkkan/ai-agent-learning` 的 `03-projects/rag-qa-system/`。
+
+每步学完先在 `02-学习进度.md` 补一行，然后：
+
+```bash
+bash tools/sync-to-github.sh "docs(rag-qa-system): 这一步学了什么"
+```
