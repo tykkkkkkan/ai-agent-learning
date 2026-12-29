@@ -31,6 +31,20 @@ def _norm(s: str) -> str:
     return s.strip()
 
 
+def _fix_broken_numbers(t: str) -> str:
+    """HTML 里的 span 断开导致「202 7 年」「8 3 0人」：只在后面紧跟单位、且拼起来不超过 6 位时接上。"""
+    pat = re.compile(
+        r"(\d+(?:[ \t]\d+)+)(?=[ \t]*(?:年|人|个|元|分|%|％|名|所|篇|项|期|级|月|日|届|"
+        r"门|条|次|天|岁|万|千|百|余))"
+    )
+
+    def _join(m):
+        s = m.group(1).replace(" ", "").replace("\t", "")
+        return s if len(s) <= 6 else m.group(1)
+
+    return pat.sub(_join, t)
+
+
 def clean_text(s: str) -> str:
     lines = [ln.strip() for ln in (s or "").splitlines()]
     kept = []
@@ -52,6 +66,7 @@ def clean_text(s: str) -> str:
     t = re.sub(r"(?<=[\u4e00-\u9fff])[ \t]+(?=[\u4e00-\u9fff])", "", t)
     t = re.sub(r"[ \t]+(?=[，。、；：）】”])", "", t)
     t = re.sub(r"(?<=[（【“])[ \t]+", "", t)
+    t = _fix_broken_numbers(t)
     return t.strip()
 
 
