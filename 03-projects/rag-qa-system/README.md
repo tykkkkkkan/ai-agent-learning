@@ -16,7 +16,7 @@ FastAPI · Milvus · BGE-M3 · BGE-Reranker-v2-m3 · DeepSeek · LangGraph · RA
 | `01-业务需求.md` | 业务背景、用户、目标、成功标准、范围、约束 |
 | `02-产品需求.md` | PRD v2：F-01~F-10 规格、页面状态、验收 AC-01~AC-10、非功能、待定问题 |
 | `03-技术方案.md` | 技术方案 + 实现详解：架构、选型、数据、接口、切分/检索/改写等每步怎么做 |
-| `99-学习进度.md` | 每步一行：学到什么 / 改了什么 / 证据 / commit |
+| `99-学习理解.md` | 每步一行：学到什么 / 改了什么 / 证据 / commit |
 
 ## 记数口径
 
@@ -26,7 +26,7 @@ FastAPI · Milvus · BGE-M3 · BGE-Reranker-v2-m3 · DeepSeek · LangGraph · RA
 
 本地目录 `D:\01-项目\rag-knowledge-qa`，GitHub 镜像在 `tykkkkkkan/ai-agent-learning` 的 `03-projects/rag-qa-system/`。
 
-每步学完先在 `99-学习进度.md` 补一行，然后：
+每步学完先在 `99-学习理解.md` 补一行，然后：
 
 ```bash
 bash tools/sync-to-github.sh "docs(rag-qa-system): 这一步学了什么"
