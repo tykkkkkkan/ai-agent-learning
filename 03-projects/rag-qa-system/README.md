@@ -2,7 +2,7 @@
 
 考研院校招生信息问答（2024–2026 年，先做 30 所院校）。用户问「复旦 2025 年计算机专硕复试线多少、招多少人、考什么科目」，系统从收录的官方文档里检索、回答，并给出可核对的原文出处。
 
-状态：**需求阶段**，业务需求与学习路线已落盘，代码未开始。
+状态：**开发中 · 骨架**（2026-12-28）：需求与方案已落盘，后端 FastAPI 骨架和 `/api/health` 跑通，数据与检索未开始。
 
 ## 目标技术栈
 
@@ -17,6 +17,16 @@ FastAPI · Milvus · BGE-M3 · BGE-Reranker-v2-m3 · DeepSeek · LangGraph · RA
 | `02-产品需求.md` | PRD v2：F-01~F-10 规格、页面状态、验收 AC-01~AC-10、非功能、待定问题 |
 | `03-技术方案.md` | 技术方案 + 实现详解：架构、选型、数据、接口、切分/检索/改写等每步怎么做 |
 | `99-学习理解.md` | 每步一行：学到什么 / 改了什么 / 证据 / commit |
+
+## 跑起来（后端）
+
+```bash
+cd backend
+py -3.12 -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
+# 打开 http://127.0.0.1:8000/api/health → {"status":"ok"}
+```
 
 ## 记数口径
 
