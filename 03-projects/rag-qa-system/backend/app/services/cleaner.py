@@ -45,6 +45,18 @@ def _fix_broken_numbers(t: str) -> str:
     return pat.sub(_join, t)
 
 
+def _is_garbage(t: str) -> bool:
+    """乱码/二进制占比太高的块（JS 报错页、压缩数据被当正文提取）。"""
+    if not t:
+        return True
+    good = sum(
+        1 for ch in t
+        if ("\u4e00" <= ch <= "\u9fff") or ch.isdigit() or ("a" <= ch.lower() <= "z")
+        or ch in " \n\t，。、；：！？（）【】《》“”‘’—…,.!?:;%()[]{}<>+-=/\"'"
+    )
+    return good / len(t) < 0.6
+
+
 def clean_text(s: str) -> str:
     lines = [ln.strip() for ln in (s or "").splitlines()]
     kept = []
@@ -93,10 +105,13 @@ def clean_blocks(blocks: list[dict]) -> tuple[list[dict], dict]:
             out.append({**b, "rows": rows})
             continue
         t = clean_text(b.get("text", ""))
-        if len(t) < 5 or t in seen:
-            stat["drop_text"] += 1
+        if len(t) < 5 or t in seen or _is_garbage(t) or len(t) > 20000:
+            stat["drop_text"] += 1  # 超长块基本都是把 PDF 二进制/JS 当正文了
             continue
+        tp = b.get("title_path") or None
+        if tp and _is_garbage(tp):
+            tp = None
         seen.add(t)
-        out.append({**b, "text": t})
+        out.append({**b, "text": t, "title_path": tp})
     stat["out"] = len(out)
     return out, stat
