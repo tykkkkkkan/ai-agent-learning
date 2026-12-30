@@ -53,9 +53,10 @@ def arrange(chunks: list[dict]) -> list[dict]:
     return [chunks[0]] + chunks[2:] + [chunks[1]]
 
 
-def build_user_prompt(question: str, chunks: list[dict]) -> str:
-    """把 chunk 按「lost in the middle」重排并编号，拼成 user 消息"""
-    ordered = arrange(chunks)
+def build_user_prompt(question: str, chunks: list[dict], use_litm: bool = True) -> str:
+    """把 chunk 按「lost in the middle」重排并编号，拼成 user 消息。
+    use_litm=False 时按原顺序（A/B 对照用）。"""
+    ordered = arrange(chunks) if use_litm else list(chunks)
     lines = []
     for i, c in enumerate(ordered, 1):
         src = " ".join(x for x in (c.get("school", ""), c.get("year", ""), c.get("doc_type", "")) if x)

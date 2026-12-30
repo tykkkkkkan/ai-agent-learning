@@ -29,12 +29,12 @@ def _parse(text: str):
         return None
 
 
-def generate(question: str, chunks: list[dict], temperature: float = 0.1) -> dict:
+def generate(question: str, chunks: list[dict], temperature: float = 0.1, use_litm: bool = True) -> dict:
     """question + top5 chunks → LLM → {"found","answer","citations"}"""
     key, base = _cfg()
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": build_user_prompt(question, chunks)},
+        {"role": "user", "content": build_user_prompt(question, chunks, use_litm=use_litm)},
     ]
     r = requests.post(f"{base}/chat/completions", timeout=90,
                       headers={"Authorization": f"Bearer {key}"},
