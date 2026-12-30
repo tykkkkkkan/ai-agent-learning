@@ -22,7 +22,7 @@ mkdir -p "$DST_DIR"
 
 # 排除虚拟环境、缓存、原始数据和日志；其余整份镜像过去
 (cd "$SRC" && tar cf - --exclude=.git --exclude=.venv --exclude=__pycache__ \
-  --exclude=.pytest_cache --exclude=data --exclude='*.log' .) \
+  --exclude=.pytest_cache --exclude=data --exclude=volumes --exclude='*.log' .) \
   | (cd "$WORK/$DST_DIR" && tar xf -)
 
 git add -A
