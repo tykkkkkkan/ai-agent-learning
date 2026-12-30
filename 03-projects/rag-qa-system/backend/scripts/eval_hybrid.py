@@ -7,6 +7,7 @@
 
 用法：PYTHONPATH= backend/.venv/Scripts/python.exe backend/scripts/eval_hybrid.py
 """
+import argparse
 import json
 import os
 import sys
@@ -20,7 +21,7 @@ from app.services.embedder import embed_texts  # noqa: E402
 
 MILVUS_URI = "http://localhost:19530"
 COLL = "rag_chunks_v2"
-TESTSET = r"D:/01-项目/rag-knowledge-qa/data/eval/testset_small.json"
+TESTSET = r"D:/01-项目/rag-knowledge-qa/data/eval/testset_100.json"
 FIELDS = ["chunk_id", "school", "year", "doc_type", "kind", "content"]
 TOP = 20
 
@@ -37,8 +38,11 @@ def metric(rids, gold):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--testset", default=TESTSET)
+    args = ap.parse_args()
     c = MilvusClient(uri=MILVUS_URI)
-    items = json.load(open(TESTSET, encoding="utf-8"))
+    items = json.load(open(args.testset, encoding="utf-8"))
     groups = {"A2 dense": [], "B2 BM25": [], "C2 hybrid": []}
     t0 = time.time()
 
