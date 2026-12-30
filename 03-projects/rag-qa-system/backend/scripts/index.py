@@ -31,9 +31,10 @@ from app.services.indexer import (  # noqa: E402
 
 MILVUS_URI = "http://localhost:19530"
 CHUNKS = r"D:/01-项目/rag-knowledge-qa/data/chunks"
-ENCODE_BATCH = 8      # 一次送进 GPU 的条数（曾经 64，把 8G 显存顶崩过）
+ENCODE_BATCH = 4      # 一次送进 GPU 的条数（曾经 64 → 8 → 4，8G 显存要省着用）
 INSERT_BATCH = 256    # 累计多少条写一次 Milvus
-SLEEP_BETWEEN = 1.0   # 每写一批歇几秒，给显卡喘口气
+SLEEP_PER_ENCODE = 1.0  # 每算完一小批（4 条）歇几秒，让 GPU 停一停
+SLEEP_BETWEEN = 2.0   # 每写一批（256 条）再歇几秒
 MAX_SEQ_LEN = 1024    # 防止个别长 chunk 把 padding 拉到 8192
 
 
@@ -100,6 +101,7 @@ def main():
                 vecs = model.encode([c["content"] for c in mini], batch_size=ENCODE_BATCH,
                                     normalize_embeddings=True, show_progress_bar=False)
             rows.extend(chunk_to_row(c, v.tolist()) for c, v in zip(mini, vecs))
+            time.sleep(SLEEP_PER_ENCODE)
         client.upsert(collection_name=COLLECTION, data=rows)
         if args.device == "cuda":
             torch.cuda.empty_cache()
