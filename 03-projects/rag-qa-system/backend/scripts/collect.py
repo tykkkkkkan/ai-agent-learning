@@ -1,20 +1,20 @@
-"""39 所 985 研究生招生网 —— 全量文档采集（多列表页 + 翻页 + 三年）。
+"""采集：985 / 211 / 普通院校 三档统一入口。
 
-流程：首页 → 找列表页（硕士招生/通知/简章目录…）→ 每个列表页翻 2 页
-     → 收所有标题带 2024/2025/2026 的文档链接 → 下载到 data/raw/<学校>/
+用法（项目根目录）：
+    PYTHONPATH= backend/.venv/Scripts/python.exe backend/scripts/collect.py --scope 985
+    PYTHONPATH= backend/.venv/Scripts/python.exe backend/scripts/collect.py --scope 211
+    PYTHONPATH= backend/.venv/Scripts/python.exe backend/scripts/collect.py --scope other
 
-输出：
-    data/collect_links.json   {学校: [{title,url}, ...]}
-    data/raw/<学校>/*.pdf|html
+985 / 211：首页 → 列表页（最多 6 个）→「下一页」翻 3 层 → 收 2024–2026 文档 → 下载
+普通院校：Bing「XX 研究生招生网」找官网 → 首页 + 2 个列表页（每校最多 8 份）
 
-跑法（项目根目录）：
-    PYTHONPATH= backend/.venv/Scripts/python.exe backend/scripts/collect.py
+结果：data/raw/<学校>/，链接清单 data/collect_links_<scope>.json
 """
+import argparse
 import json
 import os
 import re
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor
 
 import requests
 from bs4 import BeautifulSoup
@@ -23,8 +23,10 @@ HDR = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124"}
 YEARS = ("2024", "2025", "2026")
 DOC_KEYS = ("分数线", "复试", "专业目录", "招生简章", "简章", "拟录取", "招生计划", "招生章程", "录取名单")
 LIST_KEYS = ("硕士招生", "硕士研究生", "招生信息", "通知公告", "招生动态", "简章目录", "招生简章", "招生目录")
+RAW = r"D:/01-项目/rag-knowledge-qa/data/raw"
+DATA = r"D:/01-项目/rag-knowledge-qa/data"
 
-SCHOOLS = {
+SCHOOLS_985 = {
     "北京大学": "https://admission.pku.edu.cn", "清华大学": "https://yz.tsinghua.edu.cn",
     "中国人民大学": "https://pgs.ruc.edu.cn", "北京航空航天大学": "https://yzb.buaa.edu.cn",
     "北京理工大学": "https://yz.bit.edu.cn", "中国农业大学": "https://yz.cau.edu.cn",
@@ -47,8 +49,10 @@ SCHOOLS = {
     "兰州大学": "https://yz.lzu.edu.cn",
 }
 
-RAW = r"D:/01-项目/rag-knowledge-qa/data/raw"
-OUT = r"D:/01-项目/rag-knowledge-qa/data/collect_links.json"
+
+def load_211() -> dict:
+    d = json.load(open(os.path.join(DATA, "211_domains.json"), encoding="utf-8"))
+    return {k: v.rstrip("/") for k, v in d.items() if v}
 
 
 def fetch(url, timeout=15):
@@ -66,36 +70,22 @@ def fetch(url, timeout=15):
 
 def anchors(html, base):
     soup = BeautifulSoup(html, "lxml")
-    out = []
-    for a in soup.find_all("a", href=True):
-        t = a.get_text(" ", strip=True)
-        href = urllib.parse.urljoin(base, a["href"])
-        if t:
-            out.append((t, href))
-    return out
+    return [(a.get_text(" ", strip=True), urllib.parse.urljoin(base, a["href"]))
+            for a in soup.find_all("a", href=True) if a.get_text(" ", strip=True)]
 
 
-def is_next(text):
-    return any(k in text for k in ("下一页", "下页", "Next", "next", ">"))
+def _is_next(text):
+    return any(k in text for k in ("下一页", "下页", "Next", "next"))
 
 
-def scan_school(name):
-    base = SCHOOLS[name]
+def scan_school(base):
+    """985/211 用：首页 → 列表页 → 翻页。返回 {url: title}"""
     home = fetch(base)
     if not home:
-        return [], "首页挂了"
+        return {}, "首页挂了"
     links = anchors(home, base)
-    docs = {}
-
-    def ok_year(t):
-        return any(y in t for y in YEARS)
-
-    for t, u in links:
-        if ok_year(t) and any(k in t for k in DOC_KEYS):
-            docs.setdefault(u, t[:120])
-
-    lists = []
-    seen = set()
+    docs = {u: t[:120] for t, u in links if any(y in t for y in YEARS) and any(k in t for k in DOC_KEYS)}
+    lists, seen = [], set()
     for t, u in links:
         if any(k in t for k in LIST_KEYS) and base.split("/")[2] in u and u not in seen:
             seen.add(u)
@@ -104,26 +94,26 @@ def scan_school(name):
     pages = 0
     for lu in lists[:6]:
         cur = lu
-        for _ in range(3):          # 列表页最多翻 2 层
+        for _ in range(3):
             html = fetch(cur)
             pages += 1
             if not html:
                 break
-            page_links = anchors(html, cur)
-            for t, u in page_links:
-                if ok_year(t) and any(k in t for k in DOC_KEYS):
+            pl = anchors(html, cur)
+            for t, u in pl:
+                if any(y in t for y in YEARS) and any(k in t for k in DOC_KEYS):
                     docs.setdefault(u, t[:120])
-            nxt = next((u for t, u in page_links if is_next(t) and ("page" in u.lower() or "list" in u.lower())), None)
+            nxt = next((u for t, u in pl if _is_next(t) and ("page" in u.lower() or "list" in u.lower())), None)
             if not nxt or nxt in seen:
                 break
             seen.add(nxt)
             cur = nxt
+    return docs, f"列表页 {pages} 命中 {len(docs)}"
 
-    return [{"title": t, "url": u} for u, t in docs.items()], f"列表页 {pages} 命中 {len(docs)}"
 
-
-def download(name, links):
-    d = os.path.join(RAW, name)
+def download(school, links):
+    """links: [{title, url}] → data/raw/<school>/"""
+    d = os.path.join(RAW, school)
     os.makedirs(d, exist_ok=True)
     n = 0
     for it in links:
@@ -145,20 +135,80 @@ def download(name, links):
     return n
 
 
+# ---------- 普通院校：Bing 找官网 + 轻量扫 ----------
+
+def bing_site(name):
+    q = f"{name} 研究生招生网"
+    try:
+        r = requests.get("https://cn.bing.com/search?q=" + urllib.parse.quote(q), timeout=20, headers=HDR)
+        soup = BeautifulSoup(r.text, "lxml")
+        for a in soup.select("h2 a"):
+            u, t = a.get("href", ""), a.get_text(" ", strip=True)
+            if u.startswith("http") and ".edu.cn" in urllib.parse.urlparse(u).netloc and ("招生" in t or "研究生" in t):
+                return u
+    except Exception:
+        pass
+    return None
+
+
+def light_scan(base):
+    """普通院校用：首页 + 最多 2 个列表页，单层"""
+    docs = {}
+    h = fetch(base)
+    if not h:
+        return docs
+    ls = anchors(h, base)
+    for t, u in ls:
+        if any(y in t for y in YEARS) and any(k in t for k in DOC_KEYS):
+            docs.setdefault(u, t[:120])
+    for lu in [u for t, u in ls if any(k in t for k in LIST_KEYS) and base.split("/")[2] in u][:2]:
+        h2 = fetch(lu)
+        if h2:
+            for t, u in anchors(h2, lu):
+                if any(y in t for y in YEARS) and any(k in t for k in DOC_KEYS):
+                    docs.setdefault(u, t[:120])
+    return dict(list(docs.items())[:8])
+
+
 def main():
-    res = {}
-    for name in SCHOOLS:
-        try:
-            docs, info = scan_school(name)
-            res[name] = docs
-            n = download(name, docs)
-            print(f"{name}\t{info}\t下载 {n}")
-        except Exception as e:
-            res[name] = []
-            print(f"{name}\tERR {type(e).__name__} {str(e)[:50]}")
-    with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(res, f, ensure_ascii=False, indent=1)
-    print("total links:", sum(len(v) for v in res.values()))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--scope", choices=["985", "211", "other"], required=True)
+    args = ap.parse_args()
+
+    if args.scope in ("985", "211"):
+        schools = SCHOOLS_985 if args.scope == "985" else load_211()
+        out = {}
+        for name, base in schools.items():
+            try:
+                docs, info = scan_school(base)
+                out[name] = [{"title": t, "url": u} for u, t in docs.items()]
+                print(f"{name}\t{info}\t下载 {download(name, out[name])}")
+            except Exception as e:
+                print(f"{name}\tERR {type(e).__name__} {str(e)[:50]}")
+        json.dump(out, open(os.path.join(DATA, f"collect_links_{args.scope}.json"), "w", encoding="utf-8"),
+                  ensure_ascii=False, indent=1)
+    else:
+        rows = json.load(open(os.path.join(DATA, "all_schools.json"), encoding="utf-8"))
+        known = set(SCHOOLS_985) | set(load_211())
+        sites_path = os.path.join(DATA, "others_sites.json")
+        sites = json.load(open(sites_path, encoding="utf-8")) if os.path.exists(sites_path) else {}
+        out = {}
+        for r in rows:
+            name = r["name"]
+            if name in known:
+                continue
+            base = sites.get(name) or bing_site(name)
+            if not base:
+                continue
+            sites[name] = base
+            docs = light_scan(base)
+            out[name] = [{"title": t, "url": u} for u, t in docs.items()]
+            if docs:
+                print(f"{name}\t{len(docs)}\t下载 {download(name, out[name])}")
+        json.dump(sites, open(sites_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        json.dump(out, open(os.path.join(DATA, "collect_links_other.json"), "w", encoding="utf-8"),
+                  ensure_ascii=False, indent=1)
+        print("普通院校工具有文档:", sum(1 for v in out.values() if v))
 
 
 if __name__ == "__main__":
