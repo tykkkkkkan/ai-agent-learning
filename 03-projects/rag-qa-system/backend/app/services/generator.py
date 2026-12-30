@@ -1,0 +1,51 @@
+"""生成：检索到的 top5 + System Prompt → DeepSeek → 结构化答案（JSON）。
+
+输出 dict: {"found": bool, "answer": str, "citations": [int]}
+"""
+import json
+import re
+
+import requests
+import yaml
+
+from app.prompts import SYSTEM_PROMPT, build_user_prompt
+
+CFG = r"C:/Users/TYKKKKKK/AppData/Local/hermes/config.yaml"
+MODEL = "deepseek-flash"
+
+
+def _cfg():
+    c = yaml.safe_load(open(CFG, encoding="utf-8"))["providers"]["deepseek"]
+    return c["api_key"], c["base_url"]
+
+
+def _parse(text: str):
+    m = re.search(r"\{.*\}", text or "", re.S)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except Exception:
+        return None
+
+
+def generate(question: str, chunks: list[dict], temperature: float = 0.1) -> dict:
+    """question + top5 chunks → LLM → {"found","answer","citations"}"""
+    key, base = _cfg()
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": build_user_prompt(question, chunks)},
+    ]
+    r = requests.post(f"{base}/chat/completions", timeout=90,
+                      headers={"Authorization": f"Bearer {key}"},
+                      json={"model": MODEL, "temperature": temperature, "max_tokens": 1500,
+                            "messages": messages})
+    r.raise_for_status()
+    msg = r.json()["choices"][0]["message"]
+    out = _parse(msg.get("content") or "")
+    if not out:
+        return {"found": None, "answer": (msg.get("content") or "").strip(), "citations": [], "raw": True}
+    out.setdefault("found", None)
+    out.setdefault("answer", "")
+    out.setdefault("citations", [])
+    return out
