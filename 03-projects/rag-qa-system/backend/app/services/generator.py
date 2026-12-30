@@ -1,6 +1,7 @@
-"""生成：检索到的 top5 + System Prompt → DeepSeek → 结构化答案（JSON）。
+"""生成：检索到的 chunks + System Prompt → DeepSeek → 结构化答案（JSON）。
 
-输出 dict: {"found": bool, "answer": str, "citations": [int]}
+输出 dict: {"found": bool, "answer": str, "citations": [int], "sources": [...], "citation_fixed": bool}
+sources = citations 映射回 chunk 元数据（index / chunk_id / school / year / doc_type / snippet）
 """
 import json
 import re
@@ -8,7 +9,8 @@ import re
 import requests
 import yaml
 
-from app.prompts import SYSTEM_PROMPT, build_user_prompt
+from app.prompts import SYSTEM_PROMPT, arrange, build_user_prompt
+from app.services.citation import validate
 
 CFG = r"C:/Users/TYKKKKKK/AppData/Local/hermes/config.yaml"
 MODEL = "deepseek-flash"
@@ -48,4 +50,10 @@ def generate(question: str, chunks: list[dict], temperature: float = 0.1, use_li
     out.setdefault("found", None)
     out.setdefault("answer", "")
     out.setdefault("citations", [])
+
+    ordered = arrange(chunks) if use_litm else list(chunks)
+    v = validate(out.get("answer", ""), out.get("citations"), ordered)
+    out["citations"] = v["citations"]
+    out["sources"] = v["sources"]
+    out["citation_fixed"] = v["fixed"]
     return out
