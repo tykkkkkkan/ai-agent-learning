@@ -2,3 +2,16 @@ fastapi
 uvicorn[standard]
 pdfplumber
 pymupdf
+pymilvus
+sentence-transformers
+torch
+transformers
+modelscope
+jieba
+rank_bm25
+ragas
+langchain-openai
+streamlit
+requests
+pyyaml
+openai
