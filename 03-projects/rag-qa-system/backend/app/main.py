@@ -1,17 +1,21 @@
 """FastAPI 入口：检索问答接口。
 
-POST /api/ask  {"question": "...", "history": [{"q": "...", "answer": "..."}], "top": 8}
-→ {"found": bool, "answer": "...", "citations": [2,5], "sources": [...],
-   "standalone": "（指代消解后的完整问题）", "question": "..."}
+POST /api/ask  {"question": "…（≤200 字）", "history": [{"q": "…", "answer": "…"}], "top": 8}
+→ {"found": bool|null, "answer": "…", "citations": [2,5], "sources": [...],
+   "slots": {"year": "2025", "school": "复旦大学", "major": "计算机（专硕）", "year_defaulted": false},
+   "standalone": "（指代消解后的完整问题）", "question": "…",
+   "clarify": "school|major" 或 省略, "candidates": [...] 或 省略}
+
+found=null 表示没直接答而是反问 / 列候选（看 clarify 和 candidates）。
 """
-from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
 
-from app.services.dialogue import rewrite_with_history
-from app.services.generator import generate
-from app.services.retriever import retrieve
+from app.services.pipeline import answer as answer_question
 
-app = FastAPI(title="考研院校招生信息问答", version="0.2.0")
+MAX_Q = 200
+
+app = FastAPI(title="考研院校招生信息问答", version="0.3.0")
 
 
 class Turn(BaseModel):
@@ -20,9 +24,9 @@ class Turn(BaseModel):
 
 
 class AskRequest(BaseModel):
-    question: str
+    question: str = Field("", max_length=1000)   # 真正的长度校验在下面，为了给中文提示
     history: list[Turn] = []
-    top: int = 8
+    top: int = Field(8, ge=1, le=20)
 
 
 @app.get("/api/health")
@@ -32,10 +36,10 @@ def health() -> dict:
 
 @app.post("/api/ask")
 def ask(req: AskRequest) -> dict:
+    q = req.question.strip()
+    if not q:
+        raise HTTPException(status_code=422, detail="问题不能为空")
+    if len(q) > MAX_Q:
+        raise HTTPException(status_code=422, detail=f"最多 {MAX_Q} 字")
     hist = [{"q": t.q, "answer": t.answer} for t in req.history][-3:]
-    standalone = rewrite_with_history(hist, req.question) if hist else req.question
-    hits = retrieve(standalone, top=req.top)
-    out = generate(standalone, hits)
-    out["standalone"] = standalone
-    out["question"] = req.question
-    return out
+    return answer_question(q, history=hist, top=req.top)

@@ -31,6 +31,15 @@ def _parse(text: str):
         return None
 
 
+def _ask(key: str, base: str, messages: list[dict], temperature: float) -> str:
+    r = requests.post(f"{base}/chat/completions", timeout=90,
+                      headers={"Authorization": f"Bearer {key}"},
+                      json={"model": MODEL, "temperature": temperature, "max_tokens": 1500,
+                            "messages": messages})
+    r.raise_for_status()
+    return (r.json()["choices"][0]["message"].get("content") or "").strip()
+
+
 def generate(question: str, chunks: list[dict], temperature: float = 0.1, use_litm: bool = True) -> dict:
     """question + top5 chunks → LLM → {"found","answer","citations"}"""
     key, base = _cfg()
@@ -38,15 +47,14 @@ def generate(question: str, chunks: list[dict], temperature: float = 0.1, use_li
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": build_user_prompt(question, chunks, use_litm=use_litm)},
     ]
-    r = requests.post(f"{base}/chat/completions", timeout=90,
-                      headers={"Authorization": f"Bearer {key}"},
-                      json={"model": MODEL, "temperature": temperature, "max_tokens": 1500,
-                            "messages": messages})
-    r.raise_for_status()
-    msg = r.json()["choices"][0]["message"]
-    out = _parse(msg.get("content") or "")
+    content = _ask(key, base, messages, temperature)
+    out = _parse(content)
+    if not content or not out:
+        # 模型偶尔回空内容 / 半截 JSON（验收时踩到过一次 found=null 且 answer 空）：再要一次
+        content = _ask(key, base, messages, temperature) or content
+        out = _parse(content) or out
     if not out:
-        return {"found": None, "answer": (msg.get("content") or "").strip(), "citations": [], "raw": True}
+        return {"found": None, "answer": content, "citations": [], "raw": True}
     out.setdefault("found", None)
     out.setdefault("answer", "")
     out.setdefault("citations", [])

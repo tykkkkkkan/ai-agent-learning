@@ -77,14 +77,39 @@ def _split_long(text: str, size: int = TARGET) -> list[str]:
     return res
 
 
+_NUM_ONLY = re.compile(r"[\d.,，%％\s]+")
+
+
+def _split_header(rows: list[list[str]]) -> tuple[list[str], list[list[str]]]:
+    """两行表头（合并单元格的 PDF 表）：第一行有空位、第二行是子列名。
+
+    例：复旦 2025 分数线 PDF 第一行 ['代码及名称','初试成绩基本要求','','','备注']、
+    第二行 ['','单科（满分=100）','单科（满分＞100）','总分','']。只认第一行的话
+    后两列会叫「列3 / 列4」；两行合起来才有正名：子列名优先，空位借上层的名字。
+    """
+    top = rows[0]
+    if len(rows) >= 3 and any(not c for c in top) and top[0]:
+        sub = rows[1]
+        cells = [c for c in sub if c]
+        # 子列名：至少 2 个非空、没有纯数字格（数据行常有 55 / 90 / 350）、总长不长
+        if (len(cells) >= 2 and sum(len(c) for c in cells) <= 40
+                and all(not _NUM_ONLY.fullmatch(c) for c in cells)):
+            names = []
+            for i in range(max(len(top), len(sub))):
+                names.append((sub[i] if i < len(sub) else "")
+                             or (top[i] if i < len(top) else "") or f"列{i + 1}")
+            return names, rows[2:]
+    return top, rows[1:]
+
+
 def table_to_chunks(rows: list[list[str]], school, year, doc_type, title_path) -> list[str]:
     if not rows:
         return []
     if len(rows) == 1:
         return [" ".join(rows[0])]
-    header = rows[0]
+    header, body = _split_header(rows)
     out = []
-    for r in rows[1:]:
+    for r in body:
         pairs = []
         for i, cell in enumerate(r):
             if not cell:
@@ -116,6 +141,7 @@ def chunk_doc(school: str, filename: str, doc_id: str, blocks: list[dict]) -> li
 
     buf: list[str] = []
     cur_title = ""
+    cur_page = None
 
     def prefix():
         head = " ".join(x for x in (school, year, doc_type) if x)
@@ -130,7 +156,7 @@ def chunk_doc(school: str, filename: str, doc_id: str, blocks: list[dict]) -> li
         if len(text) < 5:
             return
         for part in _split_long(text):
-            add("text", prefix() + part, cur_title, None)
+            add("text", prefix() + part, cur_title, cur_page)
         if keep_overlap and len(text) > OVERLAP:
             buf = [text[-OVERLAP:]]
 
@@ -150,6 +176,8 @@ def chunk_doc(school: str, filename: str, doc_id: str, blocks: list[dict]) -> li
         if tp != cur_title:
             flush(keep_overlap=False)
             cur_title = tp
+        if not buf:
+            cur_page = b.get("page")   # 这段文字从哪一页开始的（出处区要显示页码）
         buf.append(b.get("text", ""))
         if sum(len(x) for x in buf) >= TARGET:
             flush()

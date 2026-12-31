@@ -24,6 +24,8 @@ def main():
         for fn in os.listdir(sp):
             blocks = json.load(open(os.path.join(sp, fn), encoding="utf-8"))
             if not blocks:
+                # 清洗完什么都不剩：旧的 chunk 文件要写成空，不然上一版的 chunk 会留在索引里
+                json.dump([], open(os.path.join(od, fn), "w", encoding="utf-8"))
                 continue
             doc_id = hashlib.md5(f"{school}/{fn}".encode("utf-8")).hexdigest()[:10]
             chunks = chunk_doc(school, fn, doc_id, blocks)

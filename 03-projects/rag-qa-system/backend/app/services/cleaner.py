@@ -23,6 +23,22 @@ BOILER_RE = re.compile(
 PAGE_RE = re.compile(r"^\s*(第\s*\d+\s*页|\d+\s*/\s*\d+|[-—–]\s*\d+\s*[-—–])\s*$")
 NAV = {"首页", "上一页", "下一页", "返回", "返回顶部", "更多", "更多>>", "招生信息",
        "硕士招生", "博士招生", "招生简章", "招生目录", "通知公告", "联系我们", "关于我们", "网站首页"}
+# 网页侧栏的院系链接：一整屏「心理中心 / 学生就业信息网 / 001马克思主义学院」这种短行，
+# 攒进同一个 chunk 就会变成「复旦 2025 分数线」里一条满屏院系名的假 chunk，把真的分数线挤掉
+NAV_ENTRY_RE = re.compile(
+    r"^\d{2,4}\s*[\u4e00-\u9fff]{2,20}(学院|学部|学系|系|中心|研究院|研究所|实验室|学校|办公室|处)$"
+)
+
+
+def _is_nav_line(ln: str) -> bool:
+    """短、无句子标点、无数字（或「代码+院系名」式链接条目）→ 是导航行。"""
+    if len(ln) > 25:
+        return False
+    if re.search(r"[。；，、：！？;:,.!?]", ln):
+        return False
+    if NAV_ENTRY_RE.match(ln):
+        return True
+    return not re.search(r"\d", ln)
 
 
 def _norm(s: str) -> str:
@@ -68,6 +84,8 @@ def clean_text(s: str) -> str:
         if BOILER_RE.search(ln) and len(ln) < 150:
             continue
         if ln in NAV:
+            continue
+        if _is_nav_line(ln):
             continue
         kept.append(ln)
     t = "\n".join(kept)

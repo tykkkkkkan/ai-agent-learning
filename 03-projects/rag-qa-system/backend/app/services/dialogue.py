@@ -1,7 +1,7 @@
 """多轮对话：对话历史管理 + 指代消解。
 
 难点：用户第二轮常说「那它呢」「那招生人数呢」——省略了对象，直接拿去检索会搜错。
-做法：把「历史 + 本轮问题」交给 DeepSeek 改写成一句能独立看懂的问题，再去检索生成。
+做法：把「历史 + 本轮问题」交给 DeepSeek 改写成一句能独立看懂的问题，再走主链路。
 
 用法：
     d = Dialogue()
@@ -11,9 +11,6 @@
 """
 import requests
 import yaml
-
-from app.services.generator import generate
-from app.services.retriever import retrieve
 
 CFG = r"C:/Users/TYKKKKKK/AppData/Local/hermes/config.yaml"
 
@@ -52,16 +49,16 @@ def rewrite_with_history(history: list[dict], q: str) -> str:
 
 
 class Dialogue:
+    """脚本/评测里的多轮会话：自己记历史，每次 ask 走同一条主链路。"""
+
     def __init__(self, max_turns: int = 3):
         self.history: list[dict] = []
         self.max_turns = max_turns
 
     def ask(self, q: str) -> dict:
-        standalone = rewrite_with_history(self.history, q)
-        hits = retrieve(standalone, top=8)
-        out = generate(standalone, hits)
-        out["standalone"] = standalone
-        out["question"] = q
+        from app.services.pipeline import answer
+
+        out = answer(q, history=self.history, top=8)
         self.history.append({"q": q, "answer": (out.get("answer") or "")[:200]})
         self.history = self.history[-self.max_turns:]
         return out

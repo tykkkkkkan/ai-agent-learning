@@ -13,7 +13,8 @@ from app.services.embedder import embed_texts
 MILVUS_URI = "http://localhost:19530"
 COLLECTION = "rag_chunks_v2"
 EF_SEARCH = 64
-FIELDS = ["chunk_id", "school", "year", "doc_type", "kind", "title_path", "content"]
+FIELDS = ["chunk_id", "school", "year", "doc_type", "kind", "title_path", "content",
+          "doc_id", "page"]
 
 _client = None
 
@@ -38,6 +39,8 @@ def _to_rows(res) -> list[dict]:
             "kind": e.get("kind", ""),
             "title_path": e.get("title_path", ""),
             "content": e.get("content", ""),
+            "doc_id": e.get("doc_id", ""),
+            "page": e.get("page", 0),
         })
     return out
 
@@ -78,4 +81,35 @@ def retrieve(query: str, top: int = 5, k: int = 20, flt: str | None = None) -> l
     from app.services.reranker import rerank
 
     cands = hybrid_search(query, k=k, flt=flt)
+    return rerank(query, cands, top_n=top)
+
+
+def rrf_merge(hit_lists: list[list[dict]], k: int = 60, top: int = 20) -> list[dict]:
+    """多路结果按 RRF（1/(k+rank)）合并：改写出来的几条问法各查一遍，再合成一份候选。
+
+    跟 Milvus 内置 RRFRanker 一个算法，只是这次合并的是我们自己在外面跑的多路查询。
+    """
+    score: dict[str, float] = {}
+    pool: dict[str, dict] = {}
+    for hits in hit_lists:
+        for rank, h in enumerate(hits, 1):
+            cid = h["chunk_id"]
+            score[cid] = score.get(cid, 0.0) + 1.0 / (k + rank)
+            pool.setdefault(cid, h)
+    return [pool[c] for c, _ in sorted(score.items(), key=lambda x: -x[1])[:top]]
+
+
+def retrieve_multi(query: str, rewrites: list[str] | None = None, top: int = 8,
+                   k: int = 20, flt: str | None = None) -> list[dict]:
+    """主链路用的检索：原问题 + 改写各查一遍 → RRF 合并 → rerank（用原问题打分）→ top。
+
+    改写为空时退化成 retrieve()，所以 has rewrite 与否只是多一路少一路。
+    """
+    from app.services.reranker import rerank
+
+    qs = [query] + [q for q in (rewrites or []) if q and q != query]
+    if len(qs) == 1:
+        return retrieve(query, top=top, k=k, flt=flt)
+    hit_lists = [hybrid_search(q, k=k, flt=flt) for q in qs]
+    cands = rrf_merge(hit_lists, top=k)
     return rerank(query, cands, top_n=top)
