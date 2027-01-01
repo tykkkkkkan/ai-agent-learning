@@ -63,5 +63,8 @@ def test_缺年份时检索问题里补上最近一年(monkeypatch):
     monkeypatch.setattr(P, "retrieve_multi", lambda q, r=None, top=8, **k: seen.setdefault("q", q) and [] or [])
     monkeypatch.setattr(P, "generate", lambda q, hits: {"found": False, "answer": P.REFUSE, "citations": []})
     r = P.answer("复旦计算机专硕复试线是多少？")
-    assert seen["q"].startswith("2025 年 ")   # 复旦最近有分数线的年份
+    # 默认年份取「复旦最近有分数线的年份」，别写死（补了 2026 的数据后最近一年是 2026）
+    from app.services import slots as S
+    latest = (S._meta()["schools"]["复旦大学"]["line_years"] or [""])[0]
+    assert latest and seen["q"].startswith(f"{latest} 年 ")
     assert r["slots"]["year_defaulted"] is True
