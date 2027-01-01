@@ -63,16 +63,16 @@ def dense_search(query: str, k: int = 20, flt: str | None = None) -> list[dict]:
 def hybrid_search(query: str, k: int = 20, flt: str | None = None) -> list[dict]:
     """dense + BM25 两路召回 → Milvus 内置 RRF 融合（k=60）→ top k"""
     vec = embed_texts([query], is_query=True)[0]
+    # 标量过滤要挂在每一路上（挂在 hybrid_search 的 kwargs 上会被忽略，别的学校会漏进来）
+    req_kw = {"filter": flt} if flt else {}
     reqs = [
         AnnSearchRequest(data=[vec], anns_field="dense_vector",
-                         param={"metric_type": "COSINE", "params": {"ef": EF_SEARCH}}, limit=k),
+                         param={"metric_type": "COSINE", "params": {"ef": EF_SEARCH}}, limit=k, **req_kw),
         AnnSearchRequest(data=[query], anns_field="sparse",
-                         param={"metric_type": "BM25"}, limit=k),
+                         param={"metric_type": "BM25"}, limit=k, **req_kw),
     ]
     kw = dict(collection_name=COLLECTION, reqs=reqs, ranker=RRFRanker(k=60),
               limit=k, output_fields=FIELDS)
-    if flt:
-        kw["filter"] = flt
     return _to_rows(get_client().hybrid_search(**kw))
 
 
