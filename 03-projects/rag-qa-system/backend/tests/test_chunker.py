@@ -40,6 +40,17 @@ def test_数据行不会被误当表头():
     assert len(body) == 2
 
 
+def test_跨页表头丢了按列序补名():
+    # 上海交大 2024/2025 分数线 PDF 第二页：直接就是数据行，没有表头
+    rows = [
+        ["工学\n[08]", "建筑[0851]、电子信息[0854]、机械[0855]", "50", "45", "65", "65", "300"],
+        ["农学\n[09]", "园艺学[0902]、兽医学[0906]", "50", "45", "80", "80", "300"],
+    ]
+    out = table_to_chunks(rows, "上海交通大学", "2025", "分数线", "")
+    assert out[0].startswith("学科门类: 工学") and "总分: 300" in out[0] and "专业: 建筑[0851]" in out[0]
+    assert len(out) == 2
+
+
 def test_表格块一行一个chunk():
     blocks = [{"kind": "table", "rows": FUDAN_ROWS, "page": 2, "title_path": "初试成绩基本要求"}]
     chunks = chunk_doc("复旦大学", "复旦大学2025年硕士研究生招生考试考生进入复试的初试成绩基本要求.pdf",

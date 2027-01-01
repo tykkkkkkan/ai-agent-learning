@@ -102,12 +102,28 @@ def _split_header(rows: list[list[str]]) -> tuple[list[str], list[list[str]]]:
     return top, rows[1:]
 
 
+_NUM_CELL = re.compile(r"[\d./／—\-]+")
+# 分数线表跨页后表头会丢（PDF 第二页直接从数据行开始）：按固定列序补名字
+_LINE_COLS = ["学科门类", "专业", "政治", "外语", "业务课1", "业务课2", "总分"]
+
+
+def _is_data_row(row: list[str]) -> bool:
+    """一行里有 ≥3 个纯数字/斜杠格 → 这是数据行，不是表头。"""
+    return sum(1 for c in row if _NUM_CELL.fullmatch((c or "").strip())) >= 3
+
+
 def table_to_chunks(rows: list[list[str]], school, year, doc_type, title_path) -> list[str]:
     if not rows:
         return []
     if len(rows) == 1:
         return [" ".join(rows[0])]
-    header, body = _split_header(rows)
+    if _is_data_row(rows[0]):
+        # 表头丢了就别把第一行数据当表头（会切出「工学[08]: 农学[09]」这种串行 chunk）
+        n = len(rows[0])
+        header = _LINE_COLS if (doc_type == "分数线" and n == len(_LINE_COLS)) else [f"列{i + 1}" for i in range(n)]
+        body = rows
+    else:
+        header, body = _split_header(rows)
     out = []
     for r in body:
         pairs = []

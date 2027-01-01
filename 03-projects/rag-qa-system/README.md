@@ -1,8 +1,8 @@
 # rag-knowledge-qa
 
-考研院校招生信息问答（2024–2027 年，覆盖 186 所院校）。用户问「复旦 2025 年计算机专硕复试线多少、招多少人、考什么科目」，系统从收录的官方文档里检索、回答，并给出可核对的原文出处。
+考研院校招生信息问答（2024–2027 年，覆盖 213 所院校；江浙沪 985/211 共 21 所的复试分数线，2025 年收录 20 所、2024 年收录 19 所）。用户问「复旦 2025 年计算机专硕复试线多少、招多少人、考什么科目」，系统从收录的官方文档里检索、回答，并给出可核对的原文出处。
 
-状态：**可交付**（2027-01-01）：验收 AC-01~AC-10 10/10 通过，53,514 条 chunk 入库，FastAPI + Streamlit 一键起。
+状态：**可交付**（2027-01-01）：验收 AC-01~AC-10 10/10 通过，67,349 条 chunk 入库，FastAPI + Streamlit 一键起。
 
 ## 技术栈
 
@@ -64,7 +64,7 @@ PYTHONPATH= .venv/Scripts/python.exe scripts/eval_final.py --save   # 最终检�
 
 ## 数据（不进 git）
 
-`data/raw`（1,975 文件 / 224 校）→ `parsed`（99,441 blocks）→ `cleaned`（53,725）→ `chunks`（53,514）→ `rag_chunks_v2`（53,514 行）。
+`data/raw`（2,099 文件 / 221 校）→ `chunks`（67,349）→ `rag_chunks_v2`（67,349 行，`reconcile_index.py` 对账 0 多 0 缺）。
 模型：`data/models/{bge-m3, bge-reranker-v2-m3, erlangshen-nli}`。`data/meta.json` 给槽位用的学校/专业字典（`scripts/build_meta.py` 生成）。
 
 ## 同步

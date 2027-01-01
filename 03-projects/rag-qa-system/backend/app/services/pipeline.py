@@ -113,6 +113,15 @@ def answer(question: str, history: list[dict] | None = None, top: int = 8,
 
     need, ask = S.clarify(slots, standalone)
     if need:
+        # 说「交大/科大」这种有歧义的简称：别光问「哪所学校」，把候选摆出来让用户挑
+        if need == "school":
+            short, cands = S.ambiguous_schools(standalone)
+            if cands:
+                lines = [f"{i}. {c}" for i, c in enumerate(cands, 1)]
+                return {"found": None, "clarify": "school",
+                        "candidates": [{"school": c} for c in cands],
+                        "answer": f"「{short}」可能是：\n" + "\n".join(lines) + "\n是哪一所？回全称或者序号都行。",
+                        **base}
         return {"found": None, "answer": ask, "citations": [], "sources": [],
                 "clarify": need, **base}
 
@@ -139,4 +148,10 @@ def answer(question: str, history: list[dict] | None = None, top: int = 8,
         out["rewrites"] = rewrites
     if out.get("answer") is None:
         out["answer"] = REFUSE
+    # 拒答时把「库里到底有哪几年」说出来（问 2024 只有 2025 → 别让用户猜）
+    if out.get("found") is False and slots.get("school"):
+        info = (S._meta().get("schools") or {}).get(slots["school"]) or {}
+        label, years = ("分数线年份", info.get("line_years")) if info.get("line_years") else ("年份", info.get("years"))
+        if years and slots.get("year") and slots["year"] not in years:
+            out["answer"] = f"{out['answer']}（{slots['school']} 目前收录的{label}：{'、'.join(years[:5])}，{slots['year']} 年未收录）"
     return out
