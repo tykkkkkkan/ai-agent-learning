@@ -32,7 +32,7 @@ FastAPI · Milvus 2.5（dense HNSW + 内置 BM25 稀疏索引）· BGE-M3 · BGE
 
 ```bash
 bash tools/start.sh          # Milvus(9091) → FastAPI(8000) → Streamlit(8501)
-# 打开 http://127.0.0.1:8501 ；接口文档 http://127.0.0.1:8000/docs
+# 打开 http://127.05.0.1:8501 ；接口文档 http://127.0.0.1:8000/docs
 ```
 
 手工起（等同 start.sh）：

@@ -55,6 +55,17 @@ AMBIG = {
 }
 
 YEAR_RE = re.compile(r"(20\d{2})")
+# 考生也常说「24 年 / 25 届」：两位年份只在 20~30 之间认（"20年" 这种可能是别的意思）
+SHORT_YEAR_RE = re.compile(r"(?<!\d)(\d{2})\s*[年届]")
+# 口语叫法 → 语料里的写法（改写、对齐专业名时用）
+MAJOR_ALIAS = {
+    "计科": "计算机",
+    "软件工程专硕": "软件工程",
+    "网安": "网络空间安全",
+    "信通": "信息与通信工程",
+    "控制": "控制科学与工程",
+    "电子信息工程": "电子信息",
+}
 CODE_RE = re.compile(r"(?<!\d)(\d{4}|\d{6})(?!\d)")
 DEGREE_ACAD = re.compile(r"学硕|学术学位|学术型")
 DEGREE_PRO = re.compile(r"专硕|专业学位|专业型")
@@ -66,6 +77,7 @@ STOP_WORDS = [
     "复试分数线", "复试线", "分数线", "招生人数", "招生计划", "拟招生人数", "拟招生",
     "招多少人", "招生多少人", "招收多少人", "招多少个", "计划招收", "考试科目", "考什么科目",
     "考什么", "考哪几门", "学费", "报录比", "多少分", "是多少分", "是多少", "多少钱", "多少人",
+    "线多少", "多少", "人数", "几", "线", "招",
     "怎么样", "有哪些", "是什么", "有没有", "需要多少", "学硕", "专硕", "学术学位", "专业学位",
     "学术型", "专业型", "专硕还是学硕", "学硕还是专硕", "研究生", "硕士", "考研",
     "专业", "研究方向", "方向", "统考", "推免",
@@ -121,6 +133,8 @@ def find_school(q: str) -> tuple[str, str]:
 def find_major(q: str, rest: str = "") -> str:
     """先对齐专业目录里的专业名，对不上就把剩下的中文短语当专业。"""
     flat = re.sub(r"\s+", "", q or "")
+    for a, b in MAJOR_ALIAS.items():        # 「计科」这类口语叫法先换成语料写法
+        flat = flat.replace(a, b)
     for m in sorted(_meta().get("majors", []), key=len, reverse=True):
         if len(m) >= 2 and m in flat:
             return m
@@ -130,7 +144,8 @@ def find_major(q: str, rest: str = "") -> str:
     text = re.sub(r"\d+", " ", text)
     text = re.sub(r"[^\u4e00-\u9fff]", " ", text)
     cands = [x for x in text.split() if 2 <= len(x) <= 12]
-    return max(cands, key=len) if cands else ""
+    res = max(cands, key=len) if cands else ""
+    return MAJOR_ALIAS.get(res, res)
 
 
 def default_year(school: str) -> str:
@@ -151,6 +166,10 @@ def extract(question: str, history: list[dict] | None = None) -> dict:
 
     m = YEAR_RE.search(rest) or YEAR_RE.search(q)
     year = m.group(1) if m else ""
+    if not year:                                    # 「24 年 / 25 届」这种两位写法
+        ms = SHORT_YEAR_RE.search(rest) or SHORT_YEAR_RE.search(q)
+        if ms and 20 <= int(ms.group(1)) <= 30:
+            year = "20" + ms.group(1)
 
     degree = ""
     if DEGREE_ACAD.search(q):

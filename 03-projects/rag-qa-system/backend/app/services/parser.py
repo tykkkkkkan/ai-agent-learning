@@ -36,6 +36,46 @@ def _clean_text(s: str) -> str:
 
 # ---------------- HTML ----------------
 
+def _grid_rows(table) -> list[list[str]]:
+    """把 HTML 表按 rowspan / colspan 展开成矩形。
+
+    电院的分数线表就是这种：一个系的「分数线」格 rowspan=3 只写在第 1 行，
+    后两行直接少一列 —— 不展开的话整行列名会左移（「分数线」列跑到「研究方向」上去）。
+    """
+    data: list[dict[int, str]] = []
+    carry: dict[tuple[int, int], str] = {}
+    width = 0
+    for r, tr in enumerate(table.find_all("tr")):
+        d: dict[int, str] = {}
+        c = 0
+        for td in tr.find_all(["td", "th"]):
+            while (r, c) in carry:
+                d[c] = carry.pop((r, c))
+                c += 1
+            text = _clean_text(td.get_text(" ", strip=True))
+            try:
+                rs = max(1, int(td.get("rowspan") or 1))
+            except ValueError:
+                rs = 1
+            try:
+                cs = max(1, int(td.get("colspan") or 1))
+            except ValueError:
+                cs = 1
+            for dc in range(cs):
+                d[c + dc] = text
+                for dr in range(1, rs):
+                    carry[(r + dr, c + dc)] = text
+            c += cs
+        while (r, c) in carry:
+            d[c] = carry.pop((r, c))
+            c += 1
+        if d:
+            width = max(width, max(d) + 1)
+        data.append(d)
+    rows = [[d.get(i, "") for i in range(width)] for d in data]
+    return [r for r in rows if any(r)]
+
+
 def parse_html(path: str | Path) -> list[Block]:
     html = Path(path).read_text(encoding="utf-8", errors="ignore")
     soup = BeautifulSoup(html, "lxml")
@@ -51,11 +91,7 @@ def parse_html(path: str | Path) -> list[Block]:
 
     for el in root.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "table", "p", "li"]):
         if el.name == "table":
-            rows = []
-            for tr in el.find_all("tr"):
-                cells = [_clean_text(td.get_text(" ", strip=True)) for td in tr.find_all(["td", "th"])]
-                if any(cells):
-                    rows.append(cells)
+            rows = _grid_rows(el)
             if rows:
                 blocks.append(Block("table", rows=rows, title_path=path_str()))
             continue
@@ -75,7 +111,8 @@ def parse_html(path: str | Path) -> list[Block]:
             blocks.append(Block("text", text=text, title_path=path_str()))
 
     # 兜底：很多学校页面不用 p 标签，直接 div + 文本
-    if len(blocks) < 3:
+    # 注意：只要收到过表格块就别兜底，否则会把整张表压成一坨纯文本（上大分数线就是这么被压坏的）
+    if not any(b.kind == "table" for b in blocks) and len(blocks) < 3:
         txt = _clean_text(root.get_text("\n", strip=True))
         if txt:
             blocks = [Block("text", text=txt)]

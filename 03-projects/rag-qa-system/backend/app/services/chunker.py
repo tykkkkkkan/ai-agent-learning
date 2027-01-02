@@ -86,10 +86,33 @@ def _split_header(rows: list[list[str]]) -> tuple[list[str], list[list[str]]]:
     例：复旦 2025 分数线 PDF 第一行 ['代码及名称','初试成绩基本要求','','','备注']、
     第二行 ['','单科（满分=100）','单科（满分＞100）','总分','']。只认第一行的话
     后两列会叫「列3 / 列4」；两行合起来才有正名：子列名优先，空位借上层的名字。
+
+    另一种合并表头（rowspan + colspan，如上海大学 2025 分数线）：
+    第一行 ['学院','专业代码','专业名称','复试分数线']（最后一格横跨 5 列），
+    第二行 ['总分','政治 / 管理类联考','外语','业务课1','业务课2']。
+    这种要拼成 top[:-1] + sub，否则列会整体错位。
     """
     top = rows[0]
+    sub = rows[1] if len(rows) >= 2 else []
+    # colspan 展开后的表头：第一行出现连续重复格（上大 2025 分数线「复试分数线」横跨 5 列，
+    # 解析器按 colspan 把它复制成 5 份）。重复段起点前的格子是行标题，后面接第二行的子列名。
+    dup = next((i for i in range(1, len(top)) if top[i] and top[i] == top[i - 1]), None)
+    sub_cells = [c for c in sub if c]
+    if (dup is not None and len(rows) >= 3 and len(sub_cells) >= 2
+            and sum(len(c) for c in sub_cells) <= 40
+            and all(not _NUM_ONLY.fullmatch(c) for c in sub_cells)):
+        names = top[:max(0, dup - 1)] + sub_cells
+        width = max(len(top), len(rows[2]))
+        if len(names) < width:
+            names += [f"列{i + 1}" for i in range(len(names), width)]
+        return names[:width], rows[2:]
+    # 横向合并：上层格数比分格少，且拼起来正好等于数据行宽度
+    if (len(rows) >= 3 and all(c for c in top) and sub and len(top) < len(sub)
+            and len(rows[2]) == len(top) - 1 + len(sub)
+            and sum(len(c) for c in sub) <= 40
+            and all(not _NUM_ONLY.fullmatch(c) for c in sub if c)):
+        return top[:-1] + sub, rows[2:]
     if len(rows) >= 3 and any(not c for c in top) and top[0]:
-        sub = rows[1]
         cells = [c for c in sub if c]
         # 子列名：至少 2 个非空、没有纯数字格（数据行常有 55 / 90 / 350）、总长不长
         if (len(cells) >= 2 and sum(len(c) for c in cells) <= 40

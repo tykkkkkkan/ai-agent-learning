@@ -22,6 +22,8 @@ SUFFIX = ("学院", "学系", "研究院", "研究所", "中心", "办公室", "
 def is_major(m: str) -> bool:
     if not (2 <= len(m) <= 20) or m in NOISE:
         return False
+    if not re.search(r"[\u4e00-\u9fff]", m):      # 纯数字/符号不是专业名（补表格后出现过 260 / 273 这类）
+        return False
     return not m.endswith(SUFFIX)
 
 
